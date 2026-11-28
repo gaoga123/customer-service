@@ -1,5 +1,7 @@
 package com.tpfintech.tpcuentas.exception;
 
+import feign.FeignException;
+
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -20,92 +22,100 @@ import jakarta.validation.ConstraintViolationException;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    @ExceptionHandler(RecursoNoEncontradoException.class)
-    public ResponseEntity<Map<String, Object>> manejarRecursoNoEncontrado(
-            RecursoNoEncontradoException e) {
+        @ExceptionHandler(RecursoNoEncontradoException.class)
+        public ResponseEntity<Map<String, Object>> manejarRecursoNoEncontrado(
+                        RecursoNoEncontradoException e) {
 
-        return construirRespuesta(
-                HttpStatus.NOT_FOUND,
-                e.getMessage());
-    }
-
-    @ExceptionHandler(ReglaNegocioException.class)
-    public ResponseEntity<Map<String, Object>> manejarReglaNegocio(
-            ReglaNegocioException e) {
-
-        return construirRespuesta(
-                HttpStatus.CONFLICT,
-                e.getMessage());
-    }
-
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, Object>> manejarValidacion(
-            MethodArgumentNotValidException e) {
-
-        StringBuilder mensaje = new StringBuilder(
-                "La solicitud contiene datos inválidos.");
-
-        for (FieldError error : e.getBindingResult().getFieldErrors()) {
-            mensaje.append(" ")
-                    .append(error.getField())
-                    .append(": ")
-                    .append(error.getDefaultMessage());
+                return construirRespuesta(
+                                HttpStatus.NOT_FOUND,
+                                e.getMessage());
         }
 
-        return construirRespuesta(
-                HttpStatus.BAD_REQUEST,
-                mensaje.toString());
-    }
+        @ExceptionHandler(ReglaNegocioException.class)
+        public ResponseEntity<Map<String, Object>> manejarReglaNegocio(
+                        ReglaNegocioException e) {
 
-    @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<Map<String, Object>> manejarRestricciones(
-            ConstraintViolationException e) {
+                return construirRespuesta(
+                                HttpStatus.CONFLICT,
+                                e.getMessage());
+        }
 
-        return construirRespuesta(
-                HttpStatus.BAD_REQUEST,
-                "Uno o más parámetros no cumplen las validaciones.");
-    }
+        @ExceptionHandler(MethodArgumentNotValidException.class)
+        public ResponseEntity<Map<String, Object>> manejarValidacion(
+                        MethodArgumentNotValidException e) {
 
-    @ExceptionHandler({
-            HttpMessageNotReadableException.class,
-            MethodArgumentTypeMismatchException.class
-    })
-    public ResponseEntity<Map<String, Object>> manejarSolicitudIncorrecta(
-            Exception e) {
+                StringBuilder mensaje = new StringBuilder(
+                                "La solicitud contiene datos inválidos.");
 
-        return construirRespuesta(
-                HttpStatus.BAD_REQUEST,
-                "La solicitud contiene un formato o parámetro inválido.");
-    }
+                for (FieldError error : e.getBindingResult().getFieldErrors()) {
+                        mensaje.append(" ")
+                                        .append(error.getField())
+                                        .append(": ")
+                                        .append(error.getDefaultMessage());
+                }
 
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<Map<String, Object>> manejarIntegridad(
-            DataIntegrityViolationException e) {
+                return construirRespuesta(
+                                HttpStatus.BAD_REQUEST,
+                                mensaje.toString());
+        }
 
-        return construirRespuesta(
-                HttpStatus.CONFLICT,
-                "La operación entra en conflicto con una restricción de datos.");
-    }
+        @ExceptionHandler(ConstraintViolationException.class)
+        public ResponseEntity<Map<String, Object>> manejarRestricciones(
+                        ConstraintViolationException e) {
 
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<Map<String, Object>> manejarErrorInesperado(
-            Exception e) {
+                return construirRespuesta(
+                                HttpStatus.BAD_REQUEST,
+                                "Uno o más parámetros no cumplen las validaciones.");
+        }
 
-        return construirRespuesta(
-                HttpStatus.INTERNAL_SERVER_ERROR,
-                "Ocurrió un error interno al procesar la solicitud.");
-    }
+        @ExceptionHandler({
+                        HttpMessageNotReadableException.class,
+                        MethodArgumentTypeMismatchException.class
+        })
+        public ResponseEntity<Map<String, Object>> manejarSolicitudIncorrecta(
+                        Exception e) {
 
-    private ResponseEntity<Map<String, Object>> construirRespuesta(
-            HttpStatus estado,
-            String mensaje) {
+                return construirRespuesta(
+                                HttpStatus.BAD_REQUEST,
+                                "La solicitud contiene un formato o parámetro inválido.");
+        }
 
-        Map<String, Object> cuerpo = new LinkedHashMap<>();
-        cuerpo.put("fecha", LocalDateTime.now());
-        cuerpo.put("estado", estado.value());
-        cuerpo.put("error", estado.getReasonPhrase());
-        cuerpo.put("mensaje", mensaje);
+        @ExceptionHandler(DataIntegrityViolationException.class)
+        public ResponseEntity<Map<String, Object>> manejarIntegridad(
+                        DataIntegrityViolationException e) {
 
-        return ResponseEntity.status(estado).body(cuerpo);
-    }
+                return construirRespuesta(
+                                HttpStatus.CONFLICT,
+                                "La operación entra en conflicto con una restricción de datos.");
+        }
+
+        // Informo cuando falla la comunicación con otro microservicio.
+        @ExceptionHandler(FeignException.class)
+        public ResponseEntity<Map<String, Object>> manejarErrorServicioExterno(FeignException e) {
+                return construirRespuesta(
+                                HttpStatus.SERVICE_UNAVAILABLE,
+                                "No fue posible obtener una respuesta del servicio de productos.");
+        }
+
+        @ExceptionHandler(Exception.class)
+        public ResponseEntity<Map<String, Object>> manejarErrorInesperado(
+                        Exception e) {
+
+                return construirRespuesta(
+                                HttpStatus.INTERNAL_SERVER_ERROR,
+                                "Ocurrió un error interno al procesar la solicitud.");
+        }
+
+        private ResponseEntity<Map<String, Object>> construirRespuesta(
+                        HttpStatus estado,
+                        String mensaje) {
+
+                Map<String, Object> cuerpo = new LinkedHashMap<>();
+                cuerpo.put("fecha", LocalDateTime.now());
+                cuerpo.put("estado", estado.value());
+                cuerpo.put("error", estado.getReasonPhrase());
+                cuerpo.put("mensaje", mensaje);
+
+                return ResponseEntity.status(estado).body(cuerpo);
+        }
 }

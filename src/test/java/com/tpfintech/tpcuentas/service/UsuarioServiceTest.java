@@ -1,5 +1,8 @@
 package com.tpfintech.tpcuentas.service;
 
+import com.tpfintech.tpcuentas.client.ProductServiceClient;
+import com.tpfintech.tpcuentas.dto.ProductContractResponse;
+import java.util.List;
 import com.tpfintech.tpcuentas.exception.ReglaNegocioException;
 import com.tpfintech.tpcuentas.exception.RecursoNoEncontradoException;
 import com.tpfintech.tpcuentas.model.Usuario;
@@ -24,6 +27,9 @@ class UsuarioServiceTest {
         // datos.
         @Mock
         private UsuarioRepository usuarioRepository;
+
+        @Mock
+        private ProductServiceClient productServiceClient;
 
         // Inyecto el repositorio simulado para aislar la lógica que quiero verificar.
         @InjectMocks
@@ -120,6 +126,40 @@ class UsuarioServiceTest {
                 // Compruebo que el cambio de estado se refleje en el objeto y se guarde.
                 assertFalse(usuario.estaActivo());
                 verify(usuarioRepository).save(usuario);
+        }
+
+        @Test
+        void listarProductosContratadosConUsuarioExistente() {
+                Long id = 1L;
+
+                when(usuarioRepository.findById(id))
+                                .thenReturn(Optional.of(usuario));
+
+                when(productServiceClient.getContractsByCustomerId(id))
+                                .thenReturn(List.of());
+
+                List<ProductContractResponse> resultado = usuarioService.listarProductosContratados(id);
+
+                assertNotNull(resultado);
+                assertTrue(resultado.isEmpty());
+
+                verify(usuarioRepository).findById(id);
+                verify(productServiceClient).getContractsByCustomerId(id);
+        }
+
+        @Test
+        void listarProductosContratadosConUsuarioInexistenteLanzaExcepcion() {
+                Long idInexistente = 999L;
+
+                when(usuarioRepository.findById(idInexistente))
+                                .thenReturn(Optional.empty());
+
+                assertThrows(
+                                RecursoNoEncontradoException.class,
+                                () -> usuarioService.listarProductosContratados(idInexistente));
+
+                verify(usuarioRepository).findById(idInexistente);
+                verifyNoInteractions(productServiceClient);
         }
 
 }

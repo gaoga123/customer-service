@@ -1,5 +1,7 @@
 package com.tpfintech.tpcuentas.service;
 
+import com.tpfintech.tpcuentas.client.ProductServiceClient;
+import com.tpfintech.tpcuentas.dto.ProductContractResponse;
 import com.tpfintech.tpcuentas.exception.ReglaNegocioException;
 import com.tpfintech.tpcuentas.exception.RecursoNoEncontradoException;
 import com.tpfintech.tpcuentas.model.Usuario;
@@ -17,11 +19,16 @@ import java.util.Objects;
 public class UsuarioService {
 
     private final UsuarioRepository usuarioRepository;
+    private final ProductServiceClient productServiceClient;
 
-    // Inyecto el repositorio por constructor para declarar la dependencia del
-    // servicio.
-    public UsuarioService(UsuarioRepository usuarioRepository) {
+    // Inyecto el repositorio y el cliente Feign para gestionar usuarios
+    // y consultar los productos contratados en el otro microservicio.
+    public UsuarioService(
+            UsuarioRepository usuarioRepository,
+            ProductServiceClient productServiceClient) {
+
         this.usuarioRepository = usuarioRepository;
+        this.productServiceClient = productServiceClient;
     }
 
     public Usuario crear(Usuario usuario) {
@@ -98,5 +105,15 @@ public class UsuarioService {
         // estado.
         usuario.activar();
         usuarioRepository.save(usuario);
+    }
+
+    // Consulto los productos contratados después de verificar que el usuario
+    // exista.
+    @Transactional(readOnly = true)
+    public List<ProductContractResponse> listarProductosContratados(Long customerId) {
+
+        buscarPorId(customerId);
+
+        return productServiceClient.getContractsByCustomerId(customerId);
     }
 }

@@ -8,24 +8,25 @@ package com.tpfintech.tpcuentas;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
+import org.springframework.cloud.openfeign.EnableFeignClients;
 
-// Marco el punto de entrada de la aplicación y habilito la configuración automática de Spring Boot.
+// Habilito Spring Boot, el descubrimiento de servicios y los clientes Feign.
 @SpringBootApplication
+@EnableDiscoveryClient
+@EnableFeignClients
 public class TpApiCuentasApplication {
 
     public static void main(String[] args) {
-        // Inicio el contexto de Spring y levanto la aplicación.
         SpringApplication.run(TpApiCuentasApplication.class, args);
 
-        // Muestro accesos útiles para facilitar el acceso y las pruebas.
+        // Muestro accesos útiles para facilitar las pruebas.
         System.out.println();
         System.out.println("==================================================================");
         System.out.println("  TP API FINTECH - API REST de usuarios y cuentas bancarias");
-        System.out.println("  App:      \thttp://localhost:8080/usuarios");
-        System.out.println("  Swagger:  \thttp://localhost:8080/swagger-ui/index.html");
-        System.out.println("  JDBC URL: \tjdbc:mysql://localhost:3306/tp_fintech  user: root");
+        System.out.println("  App:      \thttp://localhost:8081/usuarios");
+        System.out.println("  Swagger:  \thttp://localhost:8081/swagger-ui/index.html");
         System.out.println("==================================================================");
         System.out.println();
     }
-
 }
