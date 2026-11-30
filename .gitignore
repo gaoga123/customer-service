@@ -64,3 +64,13 @@ nbdist/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# --- Seguridad y credenciales locales ---
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+secrets/
+.env.*
+!.env.example
