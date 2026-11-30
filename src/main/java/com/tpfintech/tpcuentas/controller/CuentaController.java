@@ -18,6 +18,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -82,7 +86,9 @@ public class CuentaController {
         })
         @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
         public ResponseEntity<CuentaResponse> crear(
-                        @Valid @RequestBody CuentaRequest request) {
+                @Valid @RequestBody CuentaRequest request,
+                @AuthenticationPrincipal Jwt jwt,
+                Authentication authentication) {
 
                 // Transformo el DTO de entrada en una entidad y delego las reglas al servicio.
                 Cuenta cuenta = new Cuenta(
@@ -92,7 +98,18 @@ public class CuentaController {
                                 request.moneda(),
                                 null);
 
-                Cuenta creada = cuentaService.crear(cuenta, request.usuarioId());
+                                // Determino el propietario según el rol del usuario autenticado.
+                boolean esAdmin = esAdministrador(authentication);
+
+                if (esAdmin && request.usuarioId() == null) {
+                    throw new org.springframework.web.server.ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "El ID del usuario es obligatorio para los administradores.");
+                }
+
+                Long usuarioId = esAdmin ? request.usuarioId() : obtenerUsuarioId(jwt);
+
+                Cuenta creada = cuentaService.crear(cuenta, usuarioId);
 
                 // Devuelvo 201 Created porque la solicitud generó un recurso nuevo.
                 return ResponseEntity.status(HttpStatus.CREATED)
@@ -125,6 +142,7 @@ public class CuentaController {
                                         ]
                                         """)))
         })
+        @PreAuthorize("hasRole('ADMIN')")
         @GetMapping
         public ResponseEntity<List<CuentaResponse>> listarTodas() {
 
@@ -166,10 +184,17 @@ public class CuentaController {
         })
         @GetMapping("/{id}")
         public ResponseEntity<CuentaResponse> buscarPorId(
-                        @Parameter(name = "id", description = "Identificador único de la cuenta bancaria.", required = true, example = "1", schema = @Schema(type = "integer", format = "int64", minimum = "1")) @PathVariable Long id) {
+                        @Parameter(name = "id", description = "Identificador único de la cuenta bancaria.", required = true, example = "1", schema = @Schema(type = "integer", format = "int64", minimum = "1")) @PathVariable Long id,
+                        @AuthenticationPrincipal Jwt jwt,
+                        Authentication authentication) {
 
-                return ResponseEntity.ok(
-                                convertir(cuentaService.buscarPorId(id)));
+                // Aplico el alcance de consulta según el usuario y su rol.
+                Cuenta cuenta = cuentaService.buscarPorIdAutenticado(
+                                id,
+                                obtenerUsuarioId(jwt),
+                                esAdministrador(authentication));
+
+                return ResponseEntity.ok(convertir(cuenta));
         }
 
         /**
@@ -192,12 +217,17 @@ public class CuentaController {
         })
         @GetMapping("/usuario/{usuarioId}")
         public ResponseEntity<List<CuentaResponse>> listarPorUsuario(
-                        @Parameter(name = "usuarioId", description = "Identificador único del usuario propietario.", required = true, example = "1", schema = @Schema(type = "integer", format = "int64", minimum = "1")) @PathVariable Long usuarioId) {
+                        @Parameter(name = "usuarioId", description = "Identificador único del usuario propietario.", required = true, example = "1", schema = @Schema(type = "integer", format = "int64", minimum = "1")) @PathVariable Long usuarioId,
+                        @AuthenticationPrincipal Jwt jwt,
+                        Authentication authentication) {
 
-                // Mantengo la búsqueda en el servicio y adapto el resultado al formato público
-                // de la API.
+                // Los usuarios comunes consultan sus propias cuentas, sin confiar en el ID de la URL.
+                Long usuarioConsultaId = esAdministrador(authentication)
+                                ? usuarioId
+                                : obtenerUsuarioId(jwt);
+
                 List<CuentaResponse> cuentas = cuentaService
-                                .listarPorUsuario(usuarioId)
+                                .listarPorUsuarioAutenticado(usuarioConsultaId)
                                 .stream()
                                 .map(this::convertir)
                                 .toList();
@@ -249,7 +279,9 @@ public class CuentaController {
                                           "moneda": "ARS",
                                           "usuarioId": 1
                                         }
-                                        """))) @Valid @RequestBody CuentaRequest request) {
+                                        """))) @Valid @RequestBody CuentaRequest request,
+                @AuthenticationPrincipal Jwt jwt,
+                Authentication authentication) {
 
                 // Construyo los datos recibidos sin resolver acá las reglas de actualización.
                 Cuenta datos = new Cuenta(
@@ -259,10 +291,23 @@ public class CuentaController {
                                 request.moneda(),
                                 null);
 
+                                // Determino los permisos y el usuario propietario según el JWT.
+                boolean esAdmin = esAdministrador(authentication);
+
+                if (esAdmin && request.usuarioId() == null) {
+                    throw new org.springframework.web.server.ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "El ID del usuario es obligatorio para los administradores.");
+                }
+
+                Long usuarioDestinoId = esAdmin ? request.usuarioId() : null;
+
                 Cuenta actualizada = cuentaService.actualizar(
-                                id,
-                                datos,
-                                request.usuarioId());
+                        id,
+                        datos,
+                        usuarioDestinoId,
+                        obtenerUsuarioId(jwt),
+                        esAdmin);
 
                 return ResponseEntity.ok(convertir(actualizada));
         }
@@ -287,6 +332,7 @@ public class CuentaController {
                         @ApiResponse(responseCode = "409", description = "La cuenta no puede eliminarse debido "
                                         + "a una restricción o regla de negocio.")
         })
+        @PreAuthorize("hasRole('ADMIN')")
         @DeleteMapping("/{id}")
         public ResponseEntity<Void> eliminar(
                         @Parameter(name = "id", description = "Identificador único de la cuenta que se eliminará.", required = true, example = "1", schema = @Schema(type = "integer", format = "int64", minimum = "1")) @PathVariable Long id) {
@@ -304,6 +350,16 @@ public class CuentaController {
          * @param cuenta entidad que se expondrá mediante la API.
          * @return representación de la cuenta para el consumidor.
          */
+        // Obtengo el ID del usuario autenticado a partir del subject del JWT.
+        private Long obtenerUsuarioId(Jwt jwt) {
+                return Long.valueOf(jwt.getSubject());
+        }
+
+        // Compruebo si el usuario autenticado tiene permisos de administrador.
+        private boolean esAdministrador(Authentication authentication) {
+                return authentication.getAuthorities().stream()
+                                .anyMatch(autoridad -> autoridad.getAuthority().equals("ROLE_ADMIN"));
+        }
         private CuentaResponse convertir(Cuenta cuenta) {
                 // Centralizo la conversión para mantener uniforme la respuesta de todos los
                 // endpoints.

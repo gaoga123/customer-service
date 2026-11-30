@@ -85,6 +85,27 @@ public class CuentaService {
     }
 
     @Transactional(readOnly = true)
+    public Cuenta buscarPorIdAutenticado(Long id, Long usuarioId, boolean esAdmin) {
+        // Los administradores pueden consultar cualquier cuenta.
+        if (esAdmin) {
+            return buscarPorId(id);
+        }
+
+        // Los usuarios comunes solamente pueden consultar cuentas propias.
+        return buscarPorIdYUsuario(id, usuarioId);
+    }
+    public Cuenta buscarPorIdYUsuario(Long id, Long usuarioId) {
+        // Verifico que la cuenta exista y pertenezca al usuario autenticado.
+        return cuentaRepository.findByIdAndUsuario_Id(id, usuarioId)
+                .orElseThrow(() -> new RecursoNoEncontradoException(
+                        "No se encontró la cuenta solicitada."));
+    }
+    @Transactional(readOnly = true)
+    public List<Cuenta> listarPorUsuarioAutenticado(Long usuarioId) {
+        // Consulto únicamente las cuentas del usuario indicado.
+        return listarPorUsuario(usuarioId);
+    }
+
     public List<Cuenta> listarPorUsuario(Long usuarioId) {
         // Verifico la existencia del usuario para distinguirlo de un usuario sin
         // cuentas.
@@ -96,9 +117,17 @@ public class CuentaService {
         return cuentaRepository.findByUsuario_Id(usuarioId);
     }
 
-    public Cuenta actualizar(Long id, Cuenta datosActualizados, Long usuarioId) {
-        // Recupero la cuenta existente para modificarla sin perder su identidad.
-        Cuenta cuenta = buscarPorId(id);
+    public Cuenta actualizar(
+            Long id,
+            Cuenta datosActualizados,
+            Long usuarioDestinoId,
+            Long usuarioAutenticadoId,
+            boolean esAdmin) {
+
+        // Limito la búsqueda según los permisos del usuario autenticado.
+        Cuenta cuenta = esAdmin
+                ? buscarPorId(id)
+                : buscarPorIdYUsuario(id, usuarioAutenticadoId);
 
         // Permito conservar el número actual, pero impido usar el de otra cuenta.
         cuentaRepository.findByNumeroCuenta(datosActualizados.getNumeroCuenta())
@@ -111,14 +140,24 @@ public class CuentaService {
         validarSaldo(datosActualizados.getSaldo());
         validarMoneda(datosActualizados.getMoneda());
 
-        // Compruebo que el usuario asociado exista y pueda tener una cuenta.
-        Usuario usuario = usuarioRepository.findById(usuarioId)
-                .orElseThrow(() -> new RecursoNoEncontradoException(
-                        "No se encontró el usuario con ID: " + usuarioId));
+        // Conservo el propietario para usuarios comunes.
+        Usuario usuario = cuenta.getUsuario();
 
-        if (!usuario.estaActivo()) {
-            throw new ReglaNegocioException(
-                    "No se puede asignar una cuenta a un usuario inactivo.");
+        // Solamente un administrador puede cambiar el propietario.
+        if (esAdmin) {
+            if (usuarioDestinoId == null) {
+                throw new ReglaNegocioException(
+                        "El ID del usuario es obligatorio para los administradores.");
+            }
+
+            usuario = usuarioRepository.findById(usuarioDestinoId)
+                    .orElseThrow(() -> new RecursoNoEncontradoException(
+                            "No se encontró el usuario con ID: " + usuarioDestinoId));
+
+            if (!usuario.estaActivo()) {
+                throw new ReglaNegocioException(
+                        "No se puede asignar una cuenta a un usuario inactivo.");
+            }
         }
 
         // Actualizo los campos permitidos y mantengo la entidad recuperada.
@@ -132,13 +171,10 @@ public class CuentaService {
             // Fuerzo la escritura para detectar restricciones de la base de datos.
             return cuentaRepository.saveAndFlush(cuenta);
         } catch (DataIntegrityViolationException e) {
-            // Mantengo el error de persistencia dentro del modelo de excepciones del
-            // servicio.
             throw new ReglaNegocioException(
                     "No se pudo actualizar la cuenta por un conflicto con los datos.");
         }
     }
-
     public void eliminar(Long id) {
         // Busco primero la cuenta para informar si no existe antes de eliminarla.
         Cuenta cuenta = buscarPorId(id);

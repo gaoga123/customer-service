@@ -96,7 +96,7 @@ La comunicación entre microservicios se realiza mediante HTTP y descubrimiento 
 
 Customer Service:
     |
-    +---- MySQL: tp_fintech
+    +---- MySQL: tp_fintech_jwt_dev
 
 Product Service:
     |
@@ -119,29 +119,39 @@ customer-service/
 │   │   │       │   └── ProductServiceClient.java
 │   │   │       │
 │   │   │       ├── config/
-│   │   │       │   └── OpenApiConfig.java
+│   │   │       │   ├── JwtConfig.java
+│   │   │       │   ├── OpenApiConfig.java
+│   │   │       │   ├── PasswordConfig.java
+│   │   │       │   └── SecurityConfig.java
 │   │   │       │
 │   │   │       ├── controller/
+│   │   │       │   ├── AuthController.java
 │   │   │       │   ├── CuentaController.java
 │   │   │       │   └── UsuarioController.java
 │   │   │       │
 │   │   │       ├── dto/
 │   │   │       │   ├── CuentaRequest.java
 │   │   │       │   ├── CuentaResponse.java
+│   │   │       │   ├── LoginRequest.java
 │   │   │       │   ├── ProductContractResponse.java
+│   │   │       │   ├── RegistroRequest.java
+│   │   │       │   ├── TokenResponse.java
 │   │   │       │   ├── UsuarioRequest.java
 │   │   │       │   └── UsuarioResponse.java
 │   │   │       │
 │   │   │       ├── exception/
+│   │   │       │   ├── CredencialesInvalidasException.java
 │   │   │       │   ├── GlobalExceptionHandler.java
 │   │   │       │   ├── RecursoNoEncontradoException.java
-│   │   │       │   └── ReglaNegocioException.java
+│   │   │       │   ├── ReglaNegocioException.java
+│   │   │       │   └── UsuarioInactivoException.java
 │   │   │       │
 │   │   │       ├── model/
 │   │   │       │   ├── Activable.java
 │   │   │       │   ├── Cuenta.java
 │   │   │       │   ├── EstadoCuenta.java
 │   │   │       │   ├── Persona.java
+│   │   │       │   ├── RolUsuario.java
 │   │   │       │   ├── TipoCuenta.java
 │   │   │       │   └── Usuario.java
 │   │   │       │
@@ -150,18 +160,25 @@ customer-service/
 │   │   │       │   └── UsuarioRepository.java
 │   │   │       │
 │   │   │       ├── service/
+│   │   │       │   ├── AuthService.java
 │   │   │       │   ├── CuentaService.java
+│   │   │       │   ├── JwtService.java
 │   │   │       │   └── UsuarioService.java
 │   │   │       │
 │   │   │       └── TpApiCuentasApplication.java
 │   │   │
 │   │   └── resources/
+│   │       ├── db/
+│   │       │   └── migration/
+│   │       │       ├── V1__crear_esquema_inicial.sql
+│   │       │       └── V2__agregar_autenticacion_usuarios.sql
 │   │       └── application.yml
 │   │
 │   └── test/
 │       └── java/
 │           └── com/tpfintech/tpcuentas/
 │               ├── service/
+│               │   ├── AuthServiceTest.java
 │               │   ├── CuentaServiceTest.java
 │               │   └── UsuarioServiceTest.java
 │               └── TpApiCuentasApplicationTests.java
@@ -175,8 +192,8 @@ customer-service/
 
 ### Responsabilidad de las capas
 
-- **client:** contiene los clientes HTTP utilizados para comunicarse con otros microservicios.
-- **config:** centraliza configuraciones específicas de la aplicación.
+- **client:** contiene los clientes utilizados para comunicarse con otros microservicios mediante OpenFeign.
+- **config:** centraliza la configuración de seguridad, JWT, contraseñas y documentación OpenAPI.
 - **controller:** expone los endpoints REST y recibe las solicitudes.
 - **dto:** define los objetos utilizados para recibir y devolver información.
 - **exception:** contiene las excepciones propias y el tratamiento centralizado de errores.
@@ -205,7 +222,7 @@ Entre las propiedades configuradas se encuentran:
 
 - Puerto de ejecución: `8081`.
 - Conexión a MySQL.
-- Nombre de la base de datos: `tp_fintech`.
+- Nombre de la base de datos: `tp_fintech_jwt_dev`.
 - Configuración de Hibernate.
 - Registro y descubrimiento mediante Eureka.
 - Dirección del servidor Eureka.
@@ -284,35 +301,48 @@ La API expone operaciones para administrar usuarios y cuentas bancarias.
 
 Todas las respuestas se generan en formato JSON.
 
-### 9.1. Usuarios
+### 9.1. Autenticación
+
+Estos endpoints son públicos y no requieren un token JWT.
 
 | Método | Endpoint | Descripción |
 |---|---|---|
-| POST | `/usuarios` | Registrar un usuario |
-| GET | `/usuarios` | Listar todos los usuarios |
+| POST | `/auth/registro` | Registrar un nuevo usuario con rol `USER` |
+| POST | `/auth/login` | Autenticar un usuario y obtener un token JWT |
+
+### 9.2. Usuarios
+
+Los endpoints administrativos requieren el rol `ADMIN`. Las operaciones sobre un usuario específico permiten el acceso al propio usuario autenticado o a un administrador.
+
+| Método | Endpoint | Descripción |
+|---|---|---|
+| POST | `/usuarios` | Crear un usuario (ADMIN) |
+| GET | `/usuarios` | Listar todos los usuarios (ADMIN) |
 | GET | `/usuarios/{id}` | Consultar un usuario |
 | PUT | `/usuarios/{id}` | Actualizar un usuario |
-| PATCH | `/usuarios/{id}/activar` | Activar un usuario |
-| PATCH | `/usuarios/{id}/desactivar` | Desactivar un usuario |
+| PATCH | `/usuarios/{id}/activar` | Activar un usuario (ADMIN) |
+| PATCH | `/usuarios/{id}/desactivar` | Desactivar un usuario (ADMIN) |
 | GET | `/usuarios/{id}/productos` | Consultar productos contratados |
 
-### 9.2. Cuentas bancarias
+### 9.3. Cuentas bancarias
+
+Las operaciones están protegidas mediante JWT. Los permisos dependen del rol y de la titularidad de la cuenta.
 
 | Método | Endpoint | Descripción |
 |---|---|---|
 | POST | `/cuentas` | Crear una cuenta bancaria |
-| GET | `/cuentas` | Listar todas las cuentas |
-| GET | `/cuentas/{id}` | Consultar una cuenta |
+| GET | `/cuentas` | Listar todas las cuentas (ADMIN) |
+| GET | `/cuentas/{id}` | Consultar una cuenta propia o cualquier cuenta (ADMIN) |
 | GET | `/cuentas/usuario/{usuarioId}` | Listar cuentas de un usuario |
-| PUT | `/cuentas/{id}` | Actualizar una cuenta |
-| DELETE | `/cuentas/{id}` | Eliminar una cuenta |
+| PUT | `/cuentas/{id}` | Actualizar una cuenta propia o cualquier cuenta (ADMIN) |
+| DELETE | `/cuentas/{id}` | Eliminar una cuenta (ADMIN) |
 
-### 9.3. Ejemplos de solicitudes
+### Ejemplos de solicitudes
 
 **Registrar un usuario**
 
 ```http
-POST /usuarios
+POST /auth/registro
 Content-Type: application/json
 ```
 
@@ -321,14 +351,34 @@ Content-Type: application/json
   "nombre": "Juan",
   "apellido": "Perez",
   "email": "juan.perez@example.com",
-  "telefono": "1112345678"
+  "telefono": "1112345678",
+  "password": "ClaveSegura2026!"
 }
 ```
+
+El registro asigna automáticamente el rol `USER`.
+
+**Iniciar sesión**
+
+```http
+POST /auth/login
+Content-Type: application/json
+```
+
+```json
+{
+  "email": "juan.perez@example.com",
+  "password": "ClaveSegura2026!"
+}
+```
+
+La respuesta contiene un token JWT que debe utilizarse en las solicitudes protegidas.
 
 **Crear una cuenta bancaria**
 
 ```http
 POST /cuentas
+Authorization: Bearer <token>
 Content-Type: application/json
 ```
 
@@ -337,18 +387,20 @@ Content-Type: application/json
   "numeroCuenta": "CTA-000001",
   "tipo": "CAJA_AHORRO",
   "saldo": 15000.00,
-  "moneda": "ARS",
-  "usuarioId": 1
+  "moneda": "ARS"
 }
 ```
 
-**Consultar los productos contratados por un usuario**
+Cuando la solicitud corresponde a un usuario `USER`, la cuenta se asocia automáticamente al usuario autenticado.
+
+**Consultar los productos contratados**
 
 ```http
 GET /usuarios/1/productos
+Authorization: Bearer <token>
 ```
 
-Este endpoint consulta los contratos del cliente en Product Service mediante OpenFeign.
+Este endpoint consulta los contratos del cliente en Product Service mediante OpenFeign. Un usuario `USER` solamente puede consultar sus propios productos; un `ADMIN` puede consultar los de cualquier usuario.
 
 ### 9.4. Códigos de respuesta
 
@@ -425,17 +477,18 @@ Si el servicio externo no puede responder, la aplicación contempla una respuest
 
 ## 11. Pruebas
 
-El proyecto utiliza JUnit 5 y Mockito para verificar el comportamiento de la aplicación.
+El proyecto utiliza JUnit 5 y Mockito para verificar el comportamiento de los servicios y la inicialización de la aplicación.
 
 Las pruebas se encuentran organizadas en:
 
-- `CuentaServiceTest`: verifica las reglas de negocio relacionadas con la creación y consulta de cuentas bancarias.
-- `UsuarioServiceTest`: verifica la creación, validación, consulta y administración de usuarios, además de la interacción con Product Service.
+- `AuthServiceTest`: verifica el registro de usuarios, la autenticación, la validación de credenciales y el tratamiento de usuarios inactivos.
+- `CuentaServiceTest`: verifica las reglas de negocio relacionadas con la creación, consulta y administración de cuentas bancarias.
+- `UsuarioServiceTest`: verifica la creación, validación, consulta y administración de usuarios.
 - `TpApiCuentasApplicationTests`: comprueba la inicialización del contexto de Spring.
 
 ### Ejecutar las pruebas
 
-En Windows:
+En Windows, desde el directorio del proyecto:
 
 ```powershell
 .\mvnw.cmd clean test
@@ -444,18 +497,52 @@ En Windows:
 ### Resultado de la última ejecución
 
 ```text
-Tests run: 13, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 28, Failures: 0, Errors: 0, Skipped: 0
 
 BUILD SUCCESS
 ```
 
-Las 13 pruebas automatizadas finalizaron correctamente.
+Las 28 pruebas automatizadas finalizaron correctamente, sin fallos ni errores.
 
 ## 12. Seguridad y manejo de errores
 
-La aplicación incorpora mecanismos para mantener la integridad de los datos y controlar las operaciones.
+La aplicación incorpora mecanismos de autenticación y autorización mediante Spring Security y JSON Web Tokens (JWT).
 
-Entre ellos:
+### Autenticación
+
+El acceso se gestiona mediante los siguientes endpoints públicos:
+
+- `POST /auth/registro`: registra un nuevo usuario. Recibe nombre, apellido, email, teléfono y contraseña. Los usuarios registrados reciben automáticamente el rol `USER`.
+- `POST /auth/login`: valida las credenciales y devuelve un token JWT para acceder a los endpoints protegidos.
+
+Las contraseñas se almacenan mediante hash utilizando BCrypt. Nunca se devuelven en las respuestas de la API.
+
+### Autorización y roles
+
+La aplicación utiliza dos roles:
+
+- `USER`: puede consultar y modificar su propio perfil, consultar sus productos contratados y operar sobre sus propias cuentas según los permisos definidos.
+- `ADMIN`: dispone de permisos administrativos para consultar y gestionar usuarios y cuentas.
+
+Los permisos se verifican mediante Spring Security y las reglas de autorización implementadas en los controladores y servicios.
+
+### Tokens JWT
+
+Los tokens se firman mediante el algoritmo HS256 e incluyen el identificador del usuario, su email, sus roles y los datos de emisión y vencimiento.
+
+La duración del token se configura mediante `app.security.jwt.expiration-minutes`, cuyo valor predeterminado es de 15 minutos.
+
+Para firmar y validar los tokens, la aplicación requiere un secreto configurado mediante la variable de entorno `APP_SECURITY_JWT_SECRET`. El valor debe estar codificado en Base64 y representar al menos 32 bytes. No debe almacenarse directamente en el código fuente ni publicarse en el repositorio.
+
+Los endpoints protegidos requieren enviar el token en el encabezado HTTP:
+
+```http
+Authorization: Bearer <token>
+```
+
+### Validaciones y manejo de errores
+
+Además de los controles de seguridad, la aplicación implementa:
 
 - Validación de datos mediante Jakarta Validation.
 - Restricciones de unicidad para email, teléfono y número de cuenta.
@@ -463,11 +550,17 @@ Entre ellos:
 - Validación de saldos y monedas.
 - Manejo centralizado de excepciones mediante `GlobalExceptionHandler`.
 - Respuestas HTTP diferenciadas según el tipo de error.
-- Comunicación entre microservicios mediante clientes registrados en Eureka.
 
-Las excepciones de negocio se traducen en respuestas HTTP `409 Conflict`, mientras que los recursos inexistentes generan respuestas `404 Not Found`.
+Los principales códigos de respuesta son:
 
-Los errores de validación producen respuestas `400 Bad Request`. Los problemas de comunicación con Product Service se manejan mediante respuestas `503 Service Unavailable`.
+- `400 Bad Request`: datos inválidos o errores de validación.
+- `401 Unauthorized`: ausencia de un token válido o credenciales incorrectas.
+- `403 Forbidden`: usuario autenticado sin permisos suficientes.
+- `404 Not Found`: recurso inexistente o recurso cuyo acceso no corresponde al usuario.
+- `409 Conflict`: conflictos con las reglas de negocio o restricciones de unicidad.
+- `503 Service Unavailable`: problemas de comunicación con Product Service.
+
+La aplicación utiliza una política de seguridad sin sesiones de servidor, basada en autenticación mediante tokens JWT.
 
 ## 13. Autor
 

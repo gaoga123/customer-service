@@ -2,6 +2,8 @@ package com.tpfintech.tpcuentas.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
@@ -22,25 +24,28 @@ public class Usuario extends Persona implements Activable {
     @Column(nullable = false)
     private boolean activo;
 
+    // Almaceno exclusivamente el hash de la contraseña, nunca la contraseña original.
+    @Column(name = "password_hash", length = 255)
+    private String passwordHash;
+
+    // Persisto el rol como texto para mantener compatibilidad con el esquema de MySQL.
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private RolUsuario rol = RolUsuario.USER;
+
     // Mantengo el constructor sin argumentos para que JPA pueda crear instancias.
     protected Usuario() {
     }
 
-    public Usuario(
-            String nombre,
-            String apellido,
-            String email,
-            String telefono) {
-        // Reutilizo el constructor de Persona para inicializar los atributos heredados.
+    public Usuario(String nombre, String apellido, String email, String telefono) {
         super(nombre, apellido, email);
-        this.telefono = telefono;
 
-        // Doy de alta al usuario como activo por defecto.
+        this.telefono = telefono;
         this.activo = true;
+        this.rol = RolUsuario.USER;
     }
 
-    // Registro la fecha de alta automáticamente antes de persistir al usuario por
-    // primera vez.
+    // Registro la fecha de alta automáticamente antes de persistir al usuario por primera vez.
     @PrePersist
     protected void antesDePersistir() {
         if (fechaAlta == null) {
@@ -77,5 +82,21 @@ public class Usuario extends Persona implements Activable {
 
     public boolean isActivo() {
         return activo;
+    }
+
+    public String getPasswordHash() {
+        return passwordHash;
+    }
+
+    public void establecerPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
+    public RolUsuario getRol() {
+        return rol;
+    }
+
+    public void asignarRol(RolUsuario rol) {
+        this.rol = rol;
     }
 }

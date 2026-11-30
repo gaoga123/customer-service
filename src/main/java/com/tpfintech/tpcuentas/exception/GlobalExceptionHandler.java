@@ -31,6 +31,25 @@ public class GlobalExceptionHandler {
                                 e.getMessage());
         }
 
+        // Devuelvo 401 cuando las credenciales de acceso no son válidas.
+        @ExceptionHandler(CredencialesInvalidasException.class)
+        public ResponseEntity<Map<String, Object>> manejarCredencialesInvalidas(
+                        CredencialesInvalidasException e) {
+
+                return construirRespuesta(
+                                HttpStatus.UNAUTHORIZED,
+                                e.getMessage());
+        }
+
+        // Devuelvo 403 cuando el usuario tiene su cuenta deshabilitada.
+        @ExceptionHandler(UsuarioInactivoException.class)
+        public ResponseEntity<Map<String, Object>> manejarUsuarioInactivo(
+                        UsuarioInactivoException e) {
+
+                return construirRespuesta(
+                                HttpStatus.FORBIDDEN,
+                                e.getMessage());
+        }
         @ExceptionHandler(ReglaNegocioException.class)
         public ResponseEntity<Map<String, Object>> manejarReglaNegocio(
                         ReglaNegocioException e) {
@@ -45,7 +64,7 @@ public class GlobalExceptionHandler {
                         MethodArgumentNotValidException e) {
 
                 StringBuilder mensaje = new StringBuilder(
-                                "La solicitud contiene datos inválidos.");
+                                "La solicitud contiene datos invÃ¡lidos.");
 
                 for (FieldError error : e.getBindingResult().getFieldErrors()) {
                         mensaje.append(" ")
@@ -65,7 +84,7 @@ public class GlobalExceptionHandler {
 
                 return construirRespuesta(
                                 HttpStatus.BAD_REQUEST,
-                                "Uno o más parámetros no cumplen las validaciones.");
+                                "Uno o mÃ¡s parÃ¡metros no cumplen las validaciones.");
         }
 
         @ExceptionHandler({
@@ -77,7 +96,7 @@ public class GlobalExceptionHandler {
 
                 return construirRespuesta(
                                 HttpStatus.BAD_REQUEST,
-                                "La solicitud contiene un formato o parámetro inválido.");
+                                "La solicitud contiene un formato o parÃ¡metro invÃ¡lido.");
         }
 
         @ExceptionHandler(DataIntegrityViolationException.class)
@@ -86,10 +105,10 @@ public class GlobalExceptionHandler {
 
                 return construirRespuesta(
                                 HttpStatus.CONFLICT,
-                                "La operación entra en conflicto con una restricción de datos.");
+                                "La operaciÃ³n entra en conflicto con una restricciÃ³n de datos.");
         }
 
-        // Informo cuando falla la comunicación con otro microservicio.
+        // Informo cuando falla la comunicaciÃ³n con otro microservicio.
         @ExceptionHandler(FeignException.class)
         public ResponseEntity<Map<String, Object>> manejarErrorServicioExterno(FeignException e) {
                 return construirRespuesta(
@@ -103,7 +122,7 @@ public class GlobalExceptionHandler {
 
                 return construirRespuesta(
                                 HttpStatus.INTERNAL_SERVER_ERROR,
-                                "Ocurrió un error interno al procesar la solicitud.");
+                                "OcurriÃ³ un error interno al procesar la solicitud.");
         }
 
         private ResponseEntity<Map<String, Object>> construirRespuesta(

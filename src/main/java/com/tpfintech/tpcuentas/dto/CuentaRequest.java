@@ -24,8 +24,8 @@ public record CuentaRequest(
                 // en la moneda.
                 @NotBlank(message = "La moneda es obligatoria.") @Pattern(regexp = "[A-Z]{3}", message = "La moneda debe tener tres letras mayúsculas, por ejemplo ARS.") String moneda,
 
-                // Recibo el ID del usuario para asociar la cuenta con un usuario existente.
-                @NotNull(message = "El ID del usuario es obligatorio.") Long usuarioId
+                // Permito indicar el usuario destinatario cuando la operación la realiza un administrador.
+Long usuarioId
 
 ) {
 }

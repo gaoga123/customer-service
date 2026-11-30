@@ -22,6 +22,11 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import com.tpfintech.tpcuentas.exception.RecursoNoEncontradoException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -77,6 +82,7 @@ public class UsuarioController {
             @ApiResponse(responseCode = "409", description = "Conflicto con una regla de negocio, "
                     + "por ejemplo, si el email ya está registrado.")
     })
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<UsuarioResponse> crear(
             @Valid @RequestBody UsuarioRequest request) {
@@ -131,6 +137,7 @@ public class UsuarioController {
                     """)))
     })
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<java.util.List<UsuarioResponse>> listarTodos() {
 
         // Convierto las entidades a DTO para mantener separado el modelo interno de la
@@ -170,7 +177,11 @@ public class UsuarioController {
     })
     @GetMapping("/{id}")
     public ResponseEntity<UsuarioResponse> buscarPorId(
+            @AuthenticationPrincipal Jwt jwt,
+            Authentication authentication,
             @Parameter(name = "id", description = "Identificador único del usuario.", required = true, example = "1", schema = @Schema(type = "integer", format = "int64", minimum = "1")) @PathVariable Long id) {
+
+        verificarAccesoUsuario(id, jwt, authentication);
 
         return ResponseEntity.ok(
                 convertir(usuarioService.buscarPorId(id)));
@@ -209,6 +220,8 @@ public class UsuarioController {
     })
     @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<UsuarioResponse> actualizar(
+            @AuthenticationPrincipal Jwt jwt,
+            Authentication authentication,
             @Parameter(name = "id", description = "Identificador único del usuario que se actualizará.", required = true, example = "1", schema = @Schema(type = "integer", format = "int64", minimum = "1")) @PathVariable Long id,
 
             @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "Datos del usuario que se utilizarán para "
@@ -220,6 +233,8 @@ public class UsuarioController {
                               "telefono": "1112345678"
                             }
                             """))) @Valid @RequestBody UsuarioRequest request) {
+
+        verificarAccesoUsuario(id, jwt, authentication);
 
         // Construyo la entidad con los datos recibidos y dejo las reglas al servicio.
         Usuario datos = new Usuario(
@@ -263,6 +278,7 @@ public class UsuarioController {
             @ApiResponse(responseCode = "409", description = "No se puede activar el usuario debido "
                     + "a una regla de negocio.")
     })
+    @PreAuthorize("hasRole('ADMIN')")
     @PatchMapping("/{id}/activar")
     public ResponseEntity<UsuarioResponse> activar(
             @Parameter(name = "id", description = "Identificador único del usuario que se activará.", required = true, example = "1", schema = @Schema(type = "integer", format = "int64", minimum = "1")) @PathVariable Long id) {
@@ -305,6 +321,7 @@ public class UsuarioController {
             @ApiResponse(responseCode = "409", description = "No se puede desactivar el usuario debido "
                     + "a una regla de negocio.")
     })
+    @PreAuthorize("hasRole('ADMIN')")
     @PatchMapping("/{id}/desactivar")
     public ResponseEntity<UsuarioResponse> desactivar(
             @Parameter(name = "id", description = "Identificador único del usuario que se desactivará.", required = true, example = "1", schema = @Schema(type = "integer", format = "int64", minimum = "1")) @PathVariable Long id) {
@@ -334,7 +351,11 @@ public class UsuarioController {
     })
     @GetMapping("/{id}/productos")
     public ResponseEntity<List<ProductContractResponse>> listarProductosContratados(
+            @AuthenticationPrincipal Jwt jwt,
+            Authentication authentication,
             @Parameter(name = "id", description = "Identificador único del usuario.", required = true, example = "1", schema = @Schema(type = "integer", format = "int64", minimum = "1")) @PathVariable Long id) {
+
+        verificarAccesoUsuario(id, jwt, authentication);
 
         return ResponseEntity.ok(
                 usuarioService.listarProductosContratados(id));
@@ -346,6 +367,32 @@ public class UsuarioController {
      * @param usuario entidad que se expondrá mediante la API.
      * @return representación del usuario para el consumidor.
      */
+    // Verifico que el usuario solo pueda acceder a su propio perfil, salvo ADMIN.
+    private void verificarAccesoUsuario(
+            Long idSolicitado,
+            Jwt jwt,
+            Authentication authentication) {
+
+        if (!esAdministrador(authentication)
+                && !idSolicitado.equals(obtenerUsuarioId(jwt))) {
+
+            throw new RecursoNoEncontradoException(
+                    "No se encontró el usuario indicado.");
+        }
+    }
+
+    // Obtengo el identificador del usuario desde el subject del JWT.
+    private Long obtenerUsuarioId(Jwt jwt) {
+        return Long.valueOf(jwt.getSubject());
+    }
+
+    // Compruebo si el usuario autenticado tiene el rol de administrador.
+    private boolean esAdministrador(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(autoridad ->
+                        autoridad.getAuthority().equals("ROLE_ADMIN"));
+    }
+
     private UsuarioResponse convertir(Usuario usuario) {
         // Centralizo la conversión para mantener un formato de respuesta consistente.
         return new UsuarioResponse(

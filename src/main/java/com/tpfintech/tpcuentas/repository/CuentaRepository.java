@@ -19,4 +19,7 @@ public interface CuentaRepository extends JpaRepository<Cuenta, Long> {
     // Aprovecho la navegación por la relación con Usuario para buscar sus cuentas
     // por ID.
     List<Cuenta> findByUsuario_Id(Long usuarioId);
+
+    // Busco una cuenta únicamente si pertenece al usuario indicado.
+    Optional<Cuenta> findByIdAndUsuario_Id(Long id, Long usuarioId);
 }
