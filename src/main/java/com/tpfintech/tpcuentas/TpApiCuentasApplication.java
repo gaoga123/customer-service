@@ -1,8 +1,8 @@
 // Diplomatura en Desarrollo de Software FinTech: IA y Microservicios -----------------------------------
-// Clase 14 - Trabajo Práctico: Api REST de gestión de Cuentas y Usuarios -------------------------------
+// Clase 26 - Trabajo Práctico: Actividad de Cierre - Plataforma FinTech --------------------------------
 // Profesor: Nicolás Ramos ------------------------------------------------------------------------------
 // Alumno: Gastón Ariel Ocampo --------------------------------------------------------------------------
-// Fecha de Entrega: 21-10-2026 -------------------------------------------------------------------------
+// Fecha de Entrega: 30-11-2026 -------------------------------------------------------------------------
 
 package com.tpfintech.tpcuentas;
 
@@ -24,8 +24,11 @@ public class TpApiCuentasApplication {
         System.out.println();
         System.out.println("==================================================================");
         System.out.println("  TP API FINTECH - API REST de usuarios y cuentas bancarias");
-        System.out.println("  App:      \thttp://localhost:8081/usuarios");
-        System.out.println("  Swagger:  \thttp://localhost:8081/swagger-ui/index.html");
+        System.out.println("  App:           \thttp://localhost:8081");
+        System.out.println("  Usuarios:      \thttp://localhost:8081/usuarios");
+        System.out.println("  Cuentas:       \thttp://localhost:8081/cuentas");
+        System.out.println("  Autenticacion: \thttp://localhost:8081/auth/login");
+        System.out.println("  Swagger:       \thttp://localhost:8081/swagger-ui/index.html");
         System.out.println("==================================================================");
         System.out.println();
     }
